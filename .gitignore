@@ -1,0 +1,8 @@
+workspace/model.prism
+__pycache__/
+*.pyc
+assignment/*.aux
+assignment/*.log
+assignment/*.out
+assignment/*.fls
+assignment/*.fdb_latexmk

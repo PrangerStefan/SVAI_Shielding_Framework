@@ -1,0 +1,24 @@
+smg
+
+player P0
+  [s_cyc], [s_exit], [g]
+endplayer
+
+player P1
+  [m_back], [m_exit]
+endplayer
+
+module m
+  s : [0..2] init 0;
+
+  [s_cyc]  s=0 -> 1 : (s'=1);
+  [s_exit] s=0 -> 1 : (s'=2);
+  [m_back] s=1 -> 1 : (s'=0);
+  [m_exit] s=1 -> 1 : (s'=2);
+  [g]      s=2 -> 1 : (s'=2);
+endmodule
+
+rewards "r"
+  [s_exit] true : 0.5;
+  [m_exit] true : 1;
+endrewards

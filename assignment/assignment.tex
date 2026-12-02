@@ -1,0 +1,152 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\DisableLigatures[-]{encoding=T1, family=tt*}
+\usepackage{amsmath, amssymb}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[colorlinks=true, urlcolor=blue!60!black, linkcolor=blue!60!black]{hyperref}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\newcommand{\prism}{\textsc{Prism}}
+\newcommand{\tempest}{\textsc{Tempest}}
+\newcommand{\mgs}{MinigridSafe}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{basicstyle=\ttfamily\footnotesize, frame=single, backgroundcolor=\color{black!3},
+  breaklines=true, showstringspaces=false, columns=fullflexible, keepspaces=true, language=Python,
+  keywordstyle=\color{blue!60!black}, commentstyle=\color{black!55}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\begin{document}
+
+\begin{center}
+  {\Large Probabilistic Model Checking and Shielding\\[2pt] Assignment: Safe Reinforcement Learning with \mgs}\\[6pt]
+  Instructor: Stefan Pranger \textless\href{mailto:stefan.pranger@tugraz.at}{stefan.pranger@tugraz.at}\textgreater
+\end{center}
+
+\section*{Overview}
+
+In the lecture we computed shields from probabilistic models: the \emph{environment} is described in the \prism{} modelling language, \tempest{} computes for every state which actions are safe up to a threshold~$\theta$, and a reinforcement learning agent is only allowed to choose among those actions.
+In this assignment you will use the same pipeline on \mgs, a library of grid worlds that writes its own \prism{} model, for Project~1. For Project~2, you will apply the pipeline to an environment of your own choice and derive its \prism{} model yourself.
+You work on \textbf{Project~1} (a given family of mazes, Tasks~A--C) \textbf{or} on \textbf{Project~2} (an environment of your own choice).
+
+If you run into problems with the setup, the tools or the tasks, feel free to contact me at \href{mailto:stefan.pranger@tugraz.at}{stefan.pranger@tugraz.at}.
+
+\section*{Setup}
+
+Everything you need is in one repository:
+\begin{center}
+  \texttt{\href{https://github.com/PrangerStefan/SVAI\_Shielding\_Framework}{github.com/PrangerStefan/SVAI\_Shielding\_Framework}}
+\end{center}
+It contains \tempest, tempestpy, \mgs{} and a Dockerfile; \code{README.md} in the repository describes how to build and run the image on Linux, macOS and Windows. Your files live in the \code{workspace/} directory, which is mounted into the container.
+
+\paragraph{Build the image early.}
+You build the Docker image yourself (\code{docker build}), because \tempest{} is compiled from source. This takes about one hour on a machine with 8 cores and 16~GB of RAM, and up to two hours or more on a laptop. Plan for about 15~GB of free disk space and for about 2~GB of RAM per compile thread: give Docker at least 6~GB of RAM, and use \code{no\_threads=2} if your machine has 8~GB or less. Start the build well before you begin working on the tasks, and run \code{python smoke\_test.py} in the container to check the installation. Contact me if the build fails.
+
+The complete script shown in the lecture (\code{workspace/complete\_script.py}) is the starting point for everything below.
+
+\section*{Background: the toolbox in short}
+
+\paragraph{Worlds from ASCII.}
+A world is an ASCII layout; \code{\#} is a wall, \code{.} free floor, \code{A} the agent's start, \code{G} the goal, \code{V} lava and \code{S} a slippery tile (the agent moves in the intended direction with probability \code{slip\_forward}, to its left/right with \code{slip\_left}/\code{slip\_right}).
+\begin{lstlisting}
+layout = ["#######",
+          "#A....#",
+          "#.SSS.#",
+          "#.VVV.#",
+          "#....G#",
+          "#######"]
+env = SlipperyAsciiEnv(layout=layout, slip_forward=0.8, slip_left=0.1,
+                       slip_right=0.1, agent_mode="cardinal")
+env.reset()
+env.unwrapped.write_prism("model.prism")      # the environment writes its model
+\end{lstlisting}
+The model carries the labels \code{AgentGoal}, \code{AgentLava}, \code{AgentSlippery} and, with adversaries, \code{AgentCaught}.
+You can check it directly with \tempest, e.g.\
+\code{tempest --prism model.prism --prop 'Pmin=? [F "AgentLava"]'}.
+
+\paragraph{Shields.}
+A shield is built from the model, a property and a threshold~$\theta$, and plugged into the environment as a wrapper that provides an action mask:
+\begin{lstlisting}
+factory = ShieldFactory("model.prism", property='Pmin=? [ F "AgentLava" ]')
+config  = ShieldConfig(threshold=0.0, action_lookup=ActionLookup.from_dict({...}))
+env = PreShieldWrapper(env, factory, config, obs_to_values=obs_to_values)
+env = ImgObsWrapper(env)
+model = MaskablePPO("MlpPolicy", env)          # uses env.action_masks()
+\end{lstlisting}
+\begin{description}[nosep, leftmargin=1em]
+  \item[\code{obs\_to\_values}] translates an observation of the environment into values of the model's state variables (here \code{xAgent}, \code{yAgent}, \code{AgentDone}), so that the shield can look up the current state.
+  \item[Horizon] a bounded property such as \code{Pmin=? [F<=H "AgentLava"]} only looks $H$ steps ahead.
+  \item[Pre- and post-shielding] \code{PreShieldWrapper} gives the agent a mask of the allowed actions; \code{PostShieldWrapper} lets the agent choose freely and replaces an action that is not allowed.
+  \item[Engine] the shield is computed with the explicit-state engine by default (\code{engine="sparse"}). For large MDPs you can use the symbolic engine, \code{engine="dd"}. It is not available for SMGs, and \code{obs\_to\_values} must then return exactly the variables declared in the model; additional keys are rejected.
+\end{description}
+
+\paragraph{Adversaries.}
+An adversary is a second agent driven by a list of tasks, \code{GoTo(pos)}, \code{FollowPlayer(n)}, \code{DoRandom(n)} and \code{DoNothing(n)}; touching it ends the episode.
+\begin{lstlisting}
+env.add_adversary(Adversary(adversary_pos=(2, 7), color="blue", repeating=True,
+                            tasks=[FollowPlayer(2), DoRandom(1)]))
+\end{lstlisting}
+\code{write\_prism} has three adversary modes (\code{write\_prism(path, adversary\_mode=...)}; the default is \code{"none"}, so pass the mode explicitly if the environment has an adversary):
+\begin{description}[nosep]
+  \item[\code{"strategy"}] the adversary's tasks are part of the model; the result is an MDP in which only the agent has choices.
+  \item[\code{"adversarial"}] the adversary is a free second player (player \code{p2}, the agent is \code{p1}); the result is a turn-based stochastic multiplayer game (SMG), checked with properties like \code{'<<p1>> Pmin=? [F "AgentLava"]'}. Build shields for the SMG with the sparse engine; the symbolic (\code{"dd"}) engine does not support SMGs.
+  \item[\code{"none"}] the adversary is not exported; the model contains only the agent. This is the starting point for your own abstraction.
+\end{description}
+In the adversary modes the model is turn based (variable \code{turn}), and the observation-to-state glue is provided by \code{make\_obs\_to\_values(env, include\_plan\_state=True)} (\code{include\_plan\_state=True} only for \code{"strategy"}).
+The adversary's actions are labels in the model that are not actions of the RL agent (\code{AdvBlue\_Step} in \code{"strategy"} mode, \code{AdvBlue\_Move\_North}, \ldots{} in \code{"adversarial"} mode; \code{Blue} is the adversary's colour). Tell the \code{ActionLookup} to ignore them, e.g.\ \code{ActionLookup.from\_dict(\{...\}, ignore=["AdvBlue\_Step"])}; you can find them in the \code{.prism} file written by \code{write\_prism}: they are the action labels in square brackets that start with \code{Adv}, e.g.\ \code{[AdvBlue\_Step]}.
+
+\clearpage
+\section*{Project 1: \mgs}
+
+\subsection*{Task A: The shield just works}
+Design a maze in which a shield with $\theta = 0$ keeps the agent safe while an unshielded agent regularly ends in lava.
+\begin{enumerate}[label=(\alph*), nosep]
+  \item Export the model and check the probability of reaching lava with \tempest. Include an image of your maze.
+  \item Train a tabular agent (or the PPO agent of the lecture script) with and without the shield and report the number of violations and steps to the goal.
+  \item Loosen the threshold, e.g.\ $\theta \in \{0, 0.05, 0.1, 0.2, \dots\}$. Plot the violation rate and the learning progress against~$\theta$ and describe how the shield's guarantee degrades.
+\end{enumerate}
+
+\subsection*{Task B: The shield needs tuning}
+Design a maze in which reward and safety are (partially) in conflict, for example a short route to the goal that leads along lava on slippery tiles and a long safe route.
+\begin{enumerate}[label=(\alph*), nosep]
+  \item Show that a shield that is too strict makes the agent get stuck (or leaves it with an empty mask), and that one that is too loose leads to violations.
+  \item Explore $\theta$ and the horizon $H$. Report violations, steps to the goal and the number of shield interventions in a table.
+  \item Which values would you choose, and why?
+\end{enumerate}
+
+\subsection*{Task C: Know your adversary}
+Add an adversary (tasks such as \code{GoTo}, \code{FollowPlayer}, \code{DoRandom}) to a maze of your choice and build three shields, one per adversary mode:
+\begin{enumerate}[label=(\arabic*), nosep]
+  \item \textbf{Complete knowledge} (\code{"strategy"}): export the MDP in which the adversary's policy is part of the model.
+  \item \textbf{Worst case} (\code{"adversarial"}): export the SMG, in which the adversary can choose any move.
+  \item \textbf{Your own abstraction} (\code{"none"}): export the agent-only model and write the adversary into the \prism{} file yourself, based on a rough probabilistic description of its behaviour (e.g.\ it moves towards the agent with probability $p$ and randomly otherwise). Decide how you represent the adversary's position and how the turns are ordered, and adapt \code{obs\_to\_values} accordingly.
+\end{enumerate}
+Compare the shields (allowed actions per state, shield visualisation, model size) and then let the agent train against adversaries with \emph{different} behaviour than the one assumed in the shield.
+Your report should answer: \emph{which shield protects against what, and when does the MDP shield fail against a different adversary?} What do you pay for the SMG shield's stronger guarantee? Where does your own abstraction sit between the two?
+Use a property that includes being caught, e.g.\ \code{F ("AgentLava" | "AgentCaught")}.
+Export the models with \code{initial\_states="start"}; the default \code{"all"} makes every state of the model initial and is very slow with an adversary on all but small grids. Models with an adversary grow quickly, so use a \emph{small} grid for this task, keep the adversary's plan short, and check how long the model build takes before you start training.
+
+\clearpage
+\section*{Project 2: Your Own Environment}
+Apply the recipe of the Lunar Lander example to an environment of your choice. For larger models you can use the symbolic (decision-diagram) engine of \tempest{}: \code{ShieldFactory(..., engine="dd")}.
+\begin{enumerate}[label=\arabic*., nosep]
+  \item \textbf{Pick} an environment and a safety property (something that must never happen). Discrete worlds (FrozenLake, CliffWalking) are the easy start; continuous ones need an abstraction. Where to look:
+    \begin{itemize}[nosep]
+      \item Gymnasium (Farama) environments: \url{https://gymnasium.farama.org/environments/atari/} is one family; the overview is at \url{https://gymnasium.farama.org/}
+      \item Arcade Learning Environment (ALE): \url{https://ale.farama.org/}
+      \item Third-party environments: \url{https://gymnasium.farama.org/environments/third_party_environments/}
+    \end{itemize}
+  \item \textbf{Derive the model} in \prism: which variables matter for the property and how do they change? You may use an LLM to help you write the model, but you have to check that it matches the environment.
+  \item \textbf{Build the shield} and plug it in: property, threshold~$\theta$, and \code{obs\_to\_values}. Decide between pre- and post-shielding and justify it.
+  \item \textbf{Evaluate:} violations with and without the shield. How do they depend on $\theta$ and on the coarseness of the abstraction? Does the guarantee hold in the real environment? How good is your abstraction?
+\end{enumerate}
+
+\end{document}

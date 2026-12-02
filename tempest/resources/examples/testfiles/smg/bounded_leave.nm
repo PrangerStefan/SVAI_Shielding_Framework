@@ -1,0 +1,26 @@
+smg
+
+player P0
+  [a], [b], [c], [d], [g]
+endplayer
+
+player P1
+  [h]
+endplayer
+
+const int start;
+
+module m
+  s : [0..4] init start;
+
+  [a] s=0 -> 1 : (s'=1);
+  [b] s=0 -> 1 : (s'=2);
+  [c] s=1 -> 1 : (s'=3);
+  [d] s=2 -> 1/2 : (s'=3) + 1/2 : (s'=4);
+  [g] s=3 -> 1 : (s'=4);
+  [h] s=4 -> 1 : (s'=4);
+endmodule
+
+label "goal" = s=3;
+label "phi" = s!=1;
+label "phi2" = s=0 | s=2;

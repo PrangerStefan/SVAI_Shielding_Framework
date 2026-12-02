@@ -1,0 +1,19 @@
+*.so
+*.py[cod]
+lib/**/_config.py
+.eggs/
+*.egg-info/
+build/
+dist/
+.idea/
+__pycache__/
+_build/
+.pytest_cache/
+.vscode/
+cmake-build-debug/
+.cache/
+.DS_Store
+
+# Python virtual environments
+env/
+.venv/

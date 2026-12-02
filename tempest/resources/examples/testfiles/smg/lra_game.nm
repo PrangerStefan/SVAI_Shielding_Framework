@@ -1,0 +1,28 @@
+smg
+
+const int start;
+
+player P0
+  [stay], [go]
+endplayer
+
+player P1
+  [back], [loop]
+endplayer
+
+module m
+  s : [0..1] init start;
+
+  [stay] s=0 -> 1 : (s'=0);
+  [go] s=0 -> 1 : (s'=1);
+  [back] s=1 -> 1 : (s'=0);
+  [loop] s=1 -> 1 : (s'=1);
+endmodule
+
+label "s1" = s=1;
+
+rewards "r"
+  [stay] true : 1;
+  [back] true : 5;
+  [loop] true : 3;
+endrewards

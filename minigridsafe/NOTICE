@@ -1,0 +1,32 @@
+MinigridSafe
+Copyright 2026 Stefan Pranger, Matthias Grilz (ISEC, TU Graz)
+
+This product is based on Minigrid
+(https://github.com/Farama-Foundation/Minigrid),
+Copyright The Farama Foundation and Minigrid contributors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+---
+
+MODIFICATIONS
+
+The following changes were made to the original Minigrid codebase:
+
+- Added cardinal (omnidirectional) agent mode with absolute N/S/E/W movement alongside the original rotation-based mode; observation space and action space differ per mode.
+- Added slippery tile types with probabilistic movement distributions; parameterized by slip probability, stay probability, and action-stuck probability.
+- Added adversary NPCs (Adversary class with GoTo and DoRandom behaviors) that move each step and can interact with the player.
+- Added task manager framework (TaskManager, CardinalTaskManager, OmnidirectionalTaskManager) for programmatic mission and goal setup.
+- Added ASCII environment builder (AsciiSlipperyEnv) that parses text layouts into grids with slippery tiles, adversaries, and goals.
+- Added PRISM model exporter (minigrid/core/prism/) that translates environments to MDP/SMG format for formal verification, including probabilistic slippery-tile transitions and adversary modules.
+- Changed reward structure to a configurable default.

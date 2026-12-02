@@ -1,0 +1,30 @@
+smg
+
+const int start;
+
+player P0
+  [a], [b], [g]
+endplayer
+
+player P1
+  [c], [d]
+endplayer
+
+module m
+  s : [0..2] init start;
+
+  [a] s=0 -> 1 : (s'=1);
+  [b] s=0 -> 1 : (s'=2);
+  [c] s=1 -> 1 : (s'=2);
+  [d] s=1 -> 1 : (s'=2);
+  [g] s=2 -> 1 : (s'=2);
+endmodule
+
+label "goal" = s=2;
+
+rewards "r"
+  [a] true : 1;
+  [b] true : 6;
+  [c] true : 1;
+  [d] true : 4;
+endrewards

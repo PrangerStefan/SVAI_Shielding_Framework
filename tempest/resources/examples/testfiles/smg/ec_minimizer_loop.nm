@@ -1,0 +1,20 @@
+smg
+
+player P0
+  [fin], [sink]
+endplayer
+
+player P1
+  [stay], [go]
+endplayer
+
+module m
+  s : [0..2];
+
+  [stay] s=0 -> (s'=0);
+  [go] s=0 -> 1/2 : (s'=1) + 1/2 : (s'=2);
+  [fin] s=1 -> (s'=1);
+  [sink] s=2 -> (s'=2);
+endmodule
+
+label "goal" = s=1;

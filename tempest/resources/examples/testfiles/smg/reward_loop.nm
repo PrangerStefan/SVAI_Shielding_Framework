@@ -1,0 +1,22 @@
+smg
+
+const int zeroLoop;
+
+player P0
+  [a], [b], [g]
+endplayer
+
+module m
+  s : [0..1];
+
+  [a] s=0 -> 1 : (s'=1);
+  [b] s=0 -> 1 : (s'=0);
+  [g] s=1 -> 1 : (s'=1);
+endmodule
+
+label "goal" = s=1;
+
+rewards "r"
+  [a] true : 1;
+  [b] true : zeroLoop;
+endrewards

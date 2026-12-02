@@ -1,0 +1,29 @@
+smg
+
+player P0 mA, [go] endplayer
+player P1 mB endplayer
+
+module mA
+	x : [0..2] init 0;
+
+	[] x=0 -> 1/2 : (x'=1) + 1/2 : (x'=2);
+	[go] x=2 -> (x'=0);
+endmodule
+
+module mB
+	y : [0..2] init 0;
+
+	[] y=0 & x=1 -> (y'=2);
+	[] y=0 & x=1 -> 1/2 : (y'=1) + 1/2 : (y'=2);
+	[] y=0 & x=2 -> (y'=2);
+	[] y=1 -> (y'=0);
+	[] y=2 & x=1 -> (y'=0);
+	[go] y=2 -> (y'=0);
+endmodule
+
+rewards "r"
+	x=1 : 2;
+	y=2 : 1;
+	[go] true : 3;
+	[] y=0 & x=1 : 5;
+endrewards

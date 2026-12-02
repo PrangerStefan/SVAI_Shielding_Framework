@@ -1,0 +1,25 @@
+smg
+
+player P0
+  [x], [y]
+endplayer
+
+player P1
+  [u], [v]
+endplayer
+
+module m
+  s : [0..1] init 0;
+
+  [x] s=0 -> 0.9 : (s'=0) + 0.1 : (s'=1);
+  [y] s=0 -> 0.5 : (s'=0) + 0.5 : (s'=1);
+  [u] s=1 -> 0.5 : (s'=0) + 0.5 : (s'=1);
+  [v] s=1 -> 0.2 : (s'=0) + 0.8 : (s'=1);
+endmodule
+
+label "s1" = s=1;
+
+rewards "r"
+  s=0 : 1;
+  s=1 : 3;
+endrewards

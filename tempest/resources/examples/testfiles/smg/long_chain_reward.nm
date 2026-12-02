@@ -1,0 +1,20 @@
+smg
+
+const int N;
+
+player P0
+  [a], [g]
+endplayer
+
+module m
+  s : [0..N] init 0;
+
+  [a] s<N -> 1/2 : (s'=s+1) + 1/2 : (s'=s);
+  [g] s=N -> 1 : (s'=s);
+endmodule
+
+label "goal" = s=N;
+
+rewards "r"
+  [a] true : 1;
+endrewards

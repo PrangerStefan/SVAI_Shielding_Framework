@@ -1,0 +1,21 @@
+smg
+
+player P0
+  [a], [b], [l], [x], [g]
+endplayer
+
+module m
+  s : [0..3];
+
+  [a] s=0 -> 1 : (s'=1);
+  [b] s=0 -> 1 : (s'=2);
+  [l] s=1 -> 0.5 : (s'=1) + 0.5 : (s'=3);
+  [x] s=2 -> 1 : (s'=3);
+  [g] s=3 -> 1 : (s'=3);
+endmodule
+
+label "goal" = s=3;
+
+rewards "r"
+  [x] true : 1;
+endrewards

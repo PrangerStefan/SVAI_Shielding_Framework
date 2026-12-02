@@ -1,0 +1,42 @@
+smg
+
+const int start;
+
+player P0
+  [x], [y], [back], [leave], [g]
+endplayer
+
+player P1
+  [loopA], [exitA], [loopB1], [exitB1], [loopB2], [exitB2], [stay], [exitC]
+endplayer
+
+module m
+  s : [0..6] init start;
+
+  [loopA] s=0 -> 1 : (s'=0);
+  [exitA] s=0 -> 1 : (s'=6);
+
+  [x] s=1 -> 1 : (s'=2);
+  [y] s=1 -> 1 : (s'=3);
+  [loopB1] s=2 -> 1 : (s'=2);
+  [exitB1] s=2 -> 1 : (s'=6);
+  [loopB2] s=3 -> 1 : (s'=3);
+  [exitB2] s=3 -> 1 : (s'=6);
+
+  [stay] s=4 -> 1 : (s'=5);
+  [exitC] s=4 -> 1 : (s'=6);
+  [back] s=5 -> 1 : (s'=4);
+  [leave] s=5 -> 1 : (s'=6);
+
+  [g] s=6 -> 1 : (s'=6);
+endmodule
+
+label "goal" = s=6;
+
+rewards "r"
+  [exitA] true : 5;
+  [exitB1] true : 3;
+  [exitB2] true : 7;
+  [exitC] true : 10;
+  [leave] true : 4;
+endrewards

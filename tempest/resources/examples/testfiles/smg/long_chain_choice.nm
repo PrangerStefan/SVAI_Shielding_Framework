@@ -1,0 +1,27 @@
+smg
+
+const int N;
+
+player P0
+  [p0_slow], [p0_fast], [g]
+endplayer
+
+player P1
+  [p1_slow], [p1_fast]
+endplayer
+
+module m
+  s : [0..N] init 0;
+
+  [p0_slow] s<N & mod(s,4)=0 -> 1/2 : (s'=s+1) + 1/2 : (s'=s);
+  [p0_fast] s<N & mod(s,4)=0 -> 4/5 : (s'=s+1) + 1/5 : (s'=s);
+  [p1_slow] s<N & mod(s,4)!=0 -> 1/2 : (s'=s+1) + 1/2 : (s'=s);
+  [p1_fast] s<N & mod(s,4)!=0 -> 4/5 : (s'=s+1) + 1/5 : (s'=s);
+  [g] s=N -> 1 : (s'=s);
+endmodule
+
+label "goal" = s=N;
+
+rewards "r"
+  s<N : 1;
+endrewards
