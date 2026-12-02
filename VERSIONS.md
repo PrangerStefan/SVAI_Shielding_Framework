@@ -5,7 +5,7 @@ Plain source snapshots (no git history) of the versions that were tested togethe
 | component | commit |
 |---|---|
 | `tempest/` (Tempest 1.14.0-dev) | `24680c070` "Merge branch 'feature/symbolic-smg-sound' into 'main'" |
-| `tempestpy/` | `0c09a00` "Merge branch 'feature/action-lookup-ignore' into 'main'", plus the pin bump in `pyproject.toml` (`STORM_GIT_COMMIT` = the Tempest commit above) |
+| `tempestpy/` | `73dd7b0` "Merge branch 'feature/dd-wrapper-valuation-query' into 'main'", plus the pin bump in `pyproject.toml` (`STORM_GIT_COMMIT` = the Tempest commit above) |
 | `minigridsafe/` | `8c1b4da5` "refactor(prism)!: derive the model type from adversary_mode" |
 
 The Dockerfile builds Tempest from `tempest/`, then tempestpy against that build (`STORM_STRICT=OFF`, because the snapshot has no git history to check the pinned commit against), then installs `minigridsafe/`.

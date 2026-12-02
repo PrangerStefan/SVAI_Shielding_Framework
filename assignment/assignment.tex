@@ -39,6 +39,9 @@ You work on \textbf{Project~1} (a given family of mazes, Tasks~A--C) \textbf{or}
 
 If you run into problems with the setup, the tools or the tasks, feel free to contact me at \href{mailto:stefan.pranger@tugraz.at}{stefan.pranger@tugraz.at}.
 
+\paragraph{Reference.}
+For an overview of shielding, its advantages and its potential drawbacks, see B.~Könighofer, R.~Bloem, N.~Jansen, S.~Junges, and S.~Pranger: \emph{Shields for Safe Reinforcement Learning}, Communications of the ACM.
+
 \section*{Setup}
 
 Everything you need is in one repository:
@@ -47,11 +50,12 @@ Everything you need is in one repository:
 \end{center}
 It contains \tempest, tempestpy, \mgs{} and a Dockerfile; \code{README.md} in the repository describes how to build and run the image on Linux, macOS and Windows. Your files live in the \code{workspace/} directory, which is mounted into the container.
 
-\paragraph{Build the image early.}
-You build the Docker image yourself (\code{docker build}), because \tempest{} is compiled from source. This takes about one hour on a machine with 8 cores and 16~GB of RAM, and up to two hours or more on a laptop. Plan for about 15~GB of free disk space and for about 2~GB of RAM per compile thread: give Docker at least 6~GB of RAM, and use \code{no\_threads=2} if your machine has 8~GB or less. Start the build well before you begin working on the tasks, and run \code{python smoke\_test.py} in the container to check the installation. Contact me if the build fails.
+\paragraph{Building the image.}
+Building the image compiles \tempest{} and takes about one to two hours. Plan for 15~GB of disk space and 2~GB of RAM per compile thread (\code{no\_threads}), so start early.
 
 The complete script shown in the lecture (\code{workspace/complete\_script.py}) is the starting point for everything below.
 
+\clearpage
 \section*{Background: the toolbox in short}
 
 \paragraph{Worlds from ASCII.}

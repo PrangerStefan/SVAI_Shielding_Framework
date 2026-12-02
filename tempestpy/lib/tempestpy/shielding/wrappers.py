@@ -19,6 +19,22 @@ from .shield_result import ShieldResult
 ObsToValuesFn = Callable[[Any, Optional[dict]], Mapping[str, Any]]
 
 
+def _valuation_key(values: Mapping[str, Any]) -> tuple:
+    return tuple(sorted(values.items()))
+
+
+def _allowed_actions(result: ShieldResult, state: Any) -> list[int]:
+    """
+    Allowed action indices for *state*, using the fallback when nothing is allowed.
+
+    *state* is a state id for explicit results and a valuation dict for
+    symbolic (DD) results.
+    """
+    bits = result.query_mask(state)
+    width = result.bit_width or getattr(result, "nr_actions", 0) or 64
+    return [i for i in range(width) if bits & (1 << i)]
+
+
 def _bitmask_to_bool_array(bits: int, n_actions: int) -> np.ndarray:
     return np.array([(bits >> i) & 1 for i in range(n_actions)], dtype=bool)
 
@@ -90,15 +106,26 @@ class PreShieldWrapper(gym.Wrapper):
 
         self._result: ShieldResult = factory.build(config)
         self._last_mask: Optional[np.ndarray] = None
+        # Symbolic (DD) ADD queries are slow, so masks are memoised per valuation.
+        self._dd_cache: dict[tuple, int] = {}
 
-    def _query(self, obs: Any, info: Optional[dict] = None) -> tuple[int, np.ndarray, int]:
+    def _query(self, obs: Any, info: Optional[dict] = None) -> tuple[Optional[int], np.ndarray, int]:
         values = self._obs_to_values(obs, info)
-        sid = self._factory.state_lookup.get_state_id(values)
-        bits = self._result.query_mask(sid)
+        if self._factory.is_sparse:
+            sid: Optional[int] = self._factory.state_lookup.get_state_id(values)
+            bits = self._result.query_mask(sid)
+        else:
+            # DD shields are keyed by valuation; there is no sparse state id.
+            sid = None
+            key = _valuation_key(values)
+            bits = self._dd_cache.get(key)
+            if bits is None:
+                bits = self._result.query_mask(dict(values))
+                self._dd_cache[key] = bits
         mask = _bitmask_to_bool_array(bits, self._n_actions)
         return sid, mask, bits
 
-    def _augment(self, info: Optional[dict], sid: int, mask: np.ndarray, bits: int) -> dict:
+    def _augment(self, info: Optional[dict], sid: Optional[int], mask: np.ndarray, bits: int) -> dict:
         out = {} if info is None else dict(info)
         out["action_mask"] = mask
         out["shield_state_id"] = sid
@@ -138,6 +165,7 @@ class PreShieldWrapper(gym.Wrapper):
         self._config = config
         self._result = self._factory.build(config)
         self._last_mask = None
+        self._dd_cache.clear()
 
     def reset(self, **kwargs):
         obs, info = self.env.reset(**kwargs)
@@ -171,6 +199,9 @@ def make_best_value_selector(
     values at call time.  Works in both normal and dangerous states; in
     dangerous states it falls back to the argmax/argmin action.
 
+    Sparse engine only: choice values are looked up by state id, which DD
+    shields do not have.  Raises ``NotImplementedError`` for ``engine="dd"``.
+
     Parameters
     ----------
     factory :
@@ -191,6 +222,12 @@ def make_best_value_selector(
     >>> selector = make_best_value_selector(factory, result, is_minimize=False)
     >>> config = ShieldConfig(threshold=0.9, post_selector=selector)
     """
+    if not factory.is_sparse:
+        raise NotImplementedError(
+            "make_best_value_selector is not supported for engine='dd': "
+            "choice values are only available by state id (sparse engine)"
+        )
+
     def selector(sid: int, blocked_action: int) -> int:
         pvals = factory.get_choice_values_for_state(sid)
         if pvals.size == 0:
@@ -208,7 +245,8 @@ def make_random_safe_selector(
     Create a post-selector that replaces a blocked action with a random allowed action.
 
     In dangerous states (no action meets the threshold) the fallback action
-    from ``ShieldResult.fallback_by_state`` is used instead.
+    is used instead.  Works for explicit and symbolic (DD) results; the
+    selector's state argument is a state id or a valuation dict respectively.
 
     Parameters
     ----------
@@ -221,7 +259,8 @@ def make_random_safe_selector(
     Returns
     -------
     Callable[[int, int], int]
-        ``selector(state_id, blocked_action) -> replacement_action``.
+        ``selector(state, blocked_action) -> replacement_action``, where
+        *state* is a state id (sparse) or a valuation dict (DD).
 
     Examples
     --------
@@ -231,10 +270,7 @@ def make_random_safe_selector(
     _rng = np.random.default_rng(rng)
 
     def selector(sid: int, blocked_action: int) -> int:
-        bits = result.bitmask_by_state[sid]
-        if bits == 0:
-            bits = result.fallback_by_state[sid]
-        allowed = [i for i in range(result.bit_width or 64) if bits & (1 << i)]
+        allowed = _allowed_actions(result, sid)
         if not allowed:
             return blocked_action
         return int(_rng.choice(allowed))
@@ -249,7 +285,8 @@ def make_nearest_action_selector(
 
     Nearest is measured by absolute index distance, making this useful when
     action indices have a natural ordering (e.g. discretised velocity).
-    Falls back to ``ShieldResult.fallback_by_state`` in dangerous states.
+    Falls back to the shield's fallback action in dangerous states.  Works for
+    explicit and symbolic (DD) results.
 
     Parameters
     ----------
@@ -259,7 +296,8 @@ def make_nearest_action_selector(
     Returns
     -------
     Callable[[int, int], int]
-        ``selector(state_id, blocked_action) -> replacement_action``.
+        ``selector(state, blocked_action) -> replacement_action``, where
+        *state* is a state id (sparse) or a valuation dict (DD).
 
     Examples
     --------
@@ -267,10 +305,7 @@ def make_nearest_action_selector(
     >>> config = ShieldConfig(threshold=0.9, post_selector=selector)
     """
     def selector(sid: int, blocked_action: int) -> int:
-        bits = result.bitmask_by_state[sid]
-        if bits == 0:
-            bits = result.fallback_by_state[sid]
-        allowed = [i for i in range(result.bit_width or 64) if bits & (1 << i)]
+        allowed = _allowed_actions(result, sid)
         if not allowed:
             return blocked_action
         return min(allowed, key=lambda a: abs(a - blocked_action))
@@ -293,6 +328,7 @@ class PostShieldWrapper(gym.Wrapper):
     The ``info`` dict after ``reset()`` / ``step()`` contains:
 
     * ``"shield_state_id"``    — ``int``, state id used for the *next* step
+      (``None`` for ``engine="dd"``, where shields are keyed by valuation)
     * ``"shield_safe_action"`` — ``int``, the action actually passed to ``env.step``
     * ``"shield_corrected"``   — ``bool``, ``True`` when the agent's action was replaced
 
@@ -346,11 +382,17 @@ class PostShieldWrapper(gym.Wrapper):
         self._obs_to_values = obs_to_values
 
         self._result: ShieldResult = factory.build(config)
-        self._last_sid: Optional[int] = None
+        self._last_sid: Any = None
 
-    def _obs_to_sid(self, obs: Any, info: Optional[dict] = None) -> int:
+    def _obs_to_state(self, obs: Any, info: Optional[dict] = None) -> Any:
+        """State key for shield queries: sparse state id, or valuation dict for DD."""
         values = self._obs_to_values(obs, info)
-        return self._factory.state_lookup.get_state_id(values)
+        if self._factory.is_sparse:
+            return self._factory.state_lookup.get_state_id(values)
+        return dict(values)
+
+    def _public_sid(self) -> Optional[int]:
+        return self._last_sid if self._factory.is_sparse else None
 
     def rebuild(self, config: ShieldConfig) -> None:
         """
@@ -373,10 +415,10 @@ class PostShieldWrapper(gym.Wrapper):
 
     def reset(self, **kwargs):
         obs, info = self.env.reset(**kwargs)
-        self._last_sid = self._obs_to_sid(obs, info)
+        self._last_sid = self._obs_to_state(obs, info)
         if info is None:
             info = {}
-        info["shield_state_id"] = self._last_sid
+        info["shield_state_id"] = self._public_sid()
         return obs, info
 
     def step(self, action: int):
@@ -386,10 +428,10 @@ class PostShieldWrapper(gym.Wrapper):
         safe_action = self._result.query_post(self._last_sid, action)
         obs, reward, terminated, truncated, info = self.env.step(safe_action)
 
-        self._last_sid = self._obs_to_sid(obs, info)
+        self._last_sid = self._obs_to_state(obs, info)
         if info is None:
             info = {}
-        info["shield_state_id"] = self._last_sid
+        info["shield_state_id"] = self._public_sid()
         info["shield_safe_action"] = safe_action
         info["shield_corrected"] = safe_action != action
         return obs, reward, terminated, truncated, info
